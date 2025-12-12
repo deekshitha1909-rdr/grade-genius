@@ -2,6 +2,21 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext(null);
 
+// Helper function to safely parse JSON responses
+const parseJSONResponse = async (response) => {
+  const contentType = response.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    try {
+      return await response.json();
+    } catch (error) {
+      throw new Error('Failed to parse JSON response');
+    }
+  } else {
+    const text = await response.text();
+    throw new Error(`Server returned non-JSON response: ${text.substring(0, 100)}`);
+  }
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,7 +38,7 @@ export function AuthProvider({ children }) {
         },
       });
       if (response.ok) {
-        const data = await response.json();
+        const data = await parseJSONResponse(response);
         setUser(data.user);
       } else {
         localStorage.removeItem('token');
@@ -45,10 +60,17 @@ export function AuthProvider({ children }) {
       body: JSON.stringify({ email, password }),
     });
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message);
+      try {
+        const error = await parseJSONResponse(response);
+        throw new Error(error.message || 'Login failed');
+      } catch (error) {
+        if (error.message.includes('non-JSON response')) {
+          throw new Error(`Server error: ${response.status} ${response.statusText}`);
+        }
+        throw error;
+      }
     }
-    const data = await response.json();
+    const data = await parseJSONResponse(response);
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
@@ -61,10 +83,17 @@ export function AuthProvider({ children }) {
       body: JSON.stringify({ email, password }),
     });
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message);
+      try {
+        const error = await parseJSONResponse(response);
+        throw new Error(error.message || 'Signup failed');
+      } catch (error) {
+        if (error.message.includes('non-JSON response')) {
+          throw new Error(`Server error: ${response.status} ${response.statusText}`);
+        }
+        throw error;
+      }
     }
-    const data = await response.json();
+    const data = await parseJSONResponse(response);
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
